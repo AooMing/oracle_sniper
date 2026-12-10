@@ -1,0 +1,35 @@
+name: Diag region
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Print effective region and test auth once
+        env:
+          OCI_USER_OCID: ${{ secrets.OCI_USER_OCID }}
+          OCI_TENANCY_OCID: ${{ secrets.OCI_TENANCY_OCID }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_PRIVATE_KEY: ${{ secrets.OCI_PRIVATE_KEY }}
+          OCI_REGION: ${{ vars.OCI_REGION }}
+        run: |
+          echo "effective OCI_REGION var: [$OCI_REGION]"
+          python -c "
+          import oci, re
+          cfg={'user':__import__('os').environ['OCI_USER_OCID'],'tenancy':__import__('os').environ['OCI_TENANCY_OCID'],'fingerprint':__import__('os').environ['OCI_FINGERPRINT'],'key_content':__import__('os').environ['OCI_PRIVATE_KEY'],'region':__import__('os').environ.get('OCI_REGION') or 'ap-mumbai-1'}
+          print('region used by SDK:', cfg['region'])
+          try:
+              c=oci.identity.IdentityClient(cfg)
+              ads=c.list_availability_domains(compartment_id=cfg['tenancy']).data
+              print('AUTH OK, availability domains:', [a.name for a in ads])
+          except Exception as e:
+              print('AUTH FAILED:', type(e).__name__)
+              print('full error:', re.sub(r'ocid1\.[A-Za-z0-9._-]+','ocid1.***', str(e)))
+          "
